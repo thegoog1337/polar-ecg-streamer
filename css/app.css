@@ -339,6 +339,11 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .embed #demoBtn, .embed #connectBtn, .embed #ecgBtn, .embed #resetBtn, .embed #exportMenu, .embed #notice { display: none; }
 .embed #app { min-height: 0; }
 .embed body { scrollbar-width: thin; }
+.embed .device-meta { display: none; }
+@media (max-width: 900px) {
+  /* On a phone the frame only shows the top of the page: lead with the moving ECG. */
+  .embed #ecgCard { order: -1; }
+}
 @media (min-width: 901px) {
   /* Fit the whole dashboard into the frame of the host page without an inner scrollbar. */
   .embed .ecg-chart { height: clamp(170px, 22.5vh, 340px); }
