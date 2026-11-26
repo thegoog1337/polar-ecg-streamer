@@ -1,165 +1,123 @@
-# Polar H9/H10 Heart Rate Monitor
+# Polar ECG Streamer
 
-DISCLAIMER!!
-No medical advice given in this project.
+Live heart rate, heart rate variability and ECG from a Polar H9 or H10 chest strap, in the browser.
+No installation, no account, no server: the page talks to the strap directly over Web Bluetooth and
+everything stays on your device.
 
-A fully Vibe-Coded (Claude Sonnet) Python application for real-time heart rate monitoring, HRV analysis, and ECG streaming from Polar H9 and H10 sensors via Bluetooth Low Energy.
+**Open the app: https://thegoog.at/polar/** (or try it without a sensor: [demo](https://thegoog.at/polar/?demo))
 
-![Polar Monitor Screenshot](polar-ecg-streamer.png)
+![Polar ECG Streamer](docs/screenshot.png)
 
-## Features
+> Not a medical device. For training and curiosity, not for diagnosis.
 
-### Universal Features (H9 & H10)
-- **Real-time Heart Rate Monitoring** with dynamic visualization
-- **HRV Analysis** including:
-  - RMSSD (Root Mean Square of Successive Differences)
-  - SDNN (Standard Deviation of NN intervals)
-  - Average RR Intervals
-- **RR Interval Visualization** for detailed heart rate variability analysis
-- **Live Statistics** with current, average, min/max heart rate
-- **PDF Export** of all plots and statistics with timestamp
+## What it shows
 
-### H10 Exclusive Features
-- **ECG Streaming** at 130 Hz sampling rate
-- **Real-time ECG Visualization** (~10 seconds window)
-- **Raw ECG Data** in microvolts (µV)
+| | H9 | H10 |
+|---|---|---|
+| Heart rate with session average, minimum and maximum | yes | yes |
+| RR intervals (tachogram) with artifact marking | yes | yes |
+| HRV: RMSSD, SDNN, pNN50, mean RR over 1 / 2 / 5 minutes or the session | yes | yes |
+| Poincaré plot with SD1 / SD2 | yes | yes |
+| ECG, 130 Hz, on an ECG-paper grid | – | yes |
 
-## Requirements
+Also: battery level, automatic reconnect after a dropped link, pause and scroll back through the ECG,
+CSV export (heart rate, RR intervals, raw and filtered ECG) and a printable report with ECG strips at
+25 mm/s and 10 mm/mV.
 
-- Python 3.7+
-- Polar H9 or H10 heart rate sensor
-- Bluetooth Low Energy adapter
+## Which browser
 
-## Installation
-```bash
-pip install bleak PyQt5 matplotlib
+Web Bluetooth decides where the app runs. The page must be served over HTTPS (or from `localhost`).
+
+| Device | Browser |
+|---|---|
+| Windows, macOS, Linux, ChromeOS | Chrome or Edge |
+| Android | Chrome |
+| iPhone, iPad | [Bluefy](https://apps.apple.com/app/id1492822055) (free). Safari has no Web Bluetooth. |
+
+On the iPhone you install Bluefy once and open the page in it – the streamer itself is not an app and
+needs no developer licence. The CSV export uses the share sheet there; the print report is meant for
+desktop browsers.
+
+## Using it
+
+1. Put the strap on and moisten the electrodes. Close other apps that are connected to it –
+   by default the strap accepts one Bluetooth connection at a time.
+2. Open the page and press **Connect sensor**, then pick the strap in the browser's dialog.
+3. Heart rate and RR intervals start at once; with an H10 the ECG starts too.
+
+**Demo** starts a simulated H10 so you can look around without a sensor.
+
+## Run it locally
+
+Plain static files, no build step and no dependencies.
+
+```
+node tools/serve.mjs        # http://localhost:5173
+node --test                 # unit tests
 ```
 
-## Usage
-```bash
-python polar_ecg_streamer.py
+Any static web server works. To host it yourself, copy `index.html`, `css/` and `js/` to an HTTPS site.
+
+## How the numbers are made
+
+**Heart rate** is the value the strap reports once per second. A value of 0 (no skin contact) is not recorded.
+
+**RR intervals** come from the strap in units of 1/1024 s. Each interval is placed on the time axis
+backwards from the moment its packet arrived.
+
+**Artifacts.** Chest straps occasionally miss a beat or count one twice. An interval is excluded if it
+is outside 300–2200 ms or differs by more than 20 % from the median of its up to ten neighbours.
+Excluded intervals stay visible as diamonds in the chart and are counted, but they are not used.
+
+**HRV** is computed from the remaining normal intervals in the selected window: mean RR, SDNN (sample
+standard deviation), RMSSD, pNN50, SD1 and SD2. Successive differences are only formed between
+intervals that were neighbours in the original series, so removing an artifact never creates a jump.
+Values appear once there are at least ten usable intervals. Short windows are noisy: one minute is
+enough for RMSSD, SDNN needs longer to mean much.
+
+**ECG** samples are microvolts at 130 Hz. The display runs through a 0.5 Hz high-pass (baseline
+wander) and a 50 Hz notch (mains hum); switch **Filter** off to see the raw signal. Exports always
+contain the raw samples. The strap timestamps every packet, so lost packets are detected and shown as
+a gap of the right length instead of silently shortening the recording.
+
+## What changed from version 1
+
+Version 1 was a Python desktop program (PyQt5 + Matplotlib). This is a rewrite as a web app, and it
+fixes several things that were wrong:
+
+- HRV was computed over every interval since program start, without removing artifacts. One missed
+  beat was enough to push RMSSD to implausible values for the rest of the session.
+- "Average heart rate" was the average of the last 100 samples, not of the session.
+- The heart rate packet parser ignored the energy-expended field and read it as an RR interval when present.
+- Chart axes were sample counts, not time. The ECG redrew in half-second jumps and rescaled constantly.
+- A lost connection went unnoticed; there was no reconnect and no check of the sensor's answer when starting the ECG.
+
+## Files
+
+```
+index.html, css/app.css   page and styling
+js/protocol.js            Bluetooth packet formats (heart rate measurement, Polar PMD)
+js/hrv.js                 artifact detection and HRV
+js/dsp.js                 display filters
+js/session.js             recording of one session
+js/sources.js             Web Bluetooth connection and the demo simulator
+js/charts.js              canvas charts
+js/export.js              CSV and print report
+js/main.js                wiring of the page
+tests/                    unit tests, including a simulated strap for the connection logic
 ```
 
-### Quick Start
+## Limits
 
-1. **Scan** for devices - Click "Scan" to discover nearby Polar sensors
-2. **Connect** - Select your device and click "Connect"
-3. **Monitor** - Heart rate and HRV data streams automatically
-4. **ECG** (H10 only) - Click "Start ECG" for electrocardiogram streaming
-5. **Export** - Click "Export PDF" to save all data and plots
-
-## Sensor Detection
-
-The application automatically detects your sensor type:
-- **H10**: Green indicator "ECG capable ✓" with ECG streaming available
-- **H9**: Blue indicator "HR/HRV only" for heart rate and HRV monitoring
-
-## HRV Metrics Interpretation
-
-### RMSSD (Root Mean Square of Successive Differences)
-- **<20 ms**: Poor - High stress or low recovery
-- **20-50 ms**: Average - Moderate stress levels
-- **>50 ms**: Good - Good recovery
-- **>70 ms**: Excellent - Optimal cardiovascular response
-
-### SDNN (Standard Deviation of NN intervals)
-- **<50 ms**: Low - Reduced variability
-- **50-100 ms**: Normal - Healthy range
-- **>100 ms**: High - Excellent cardiovascular fitness
-
-### Typical Values for Athletes
-- **Resting HR**: 40-60 BPM (trained endurance athletes: 28-45 BPM)
-- **RMSSD**: 60-120 ms
-- **SDNN**: 100-200 ms
-
-## Connection Speed Optimizations
-
-- Fast scanning (5 seconds)
-- Quick connection with retry mechanism
-- Automatic service detection
-- Reduced timeouts for faster workflow
-
-## PDF Export Format (didnt bother a lot with it so very unsexy export)
-
-Exported PDFs include:
-1. **Summary Page** - Device info, timestamp, all statistics
-2. **Heart Rate Plot** - Complete HR history
-3. **RR Intervals Plot** - HRV visualization
-4. **ECG Plot** (H10 only) - Raw electrocardiogram data
-
-## Technical Details
-
-### Bluetooth Services
-- **Heart Rate Service**: `180D` (Standard BLE HR)
-- **PMD Service** (H10): `FB005C80-02E7-F387-1CAD-8ACD2D8DF0C8`
-
-### Sampling Rates
-- **Heart Rate**: Event-based (every heartbeat)
-- **RR Intervals**: Event-based with each HR update
-- **ECG** (H10): 130 Hz continuous
-
-### Data Format
-- **Heart Rate**: Beats per minute (BPM)
-- **RR Intervals**: Milliseconds (ms)
-- **ECG**: Microvolts (µV)
-
-## Use Cases
-
-### Sports & Training
-- Monitor training intensity
-- Track recovery between intervals
-- Analyze cardiovascular fitness trends
-- Morning HRV measurements for training readiness
-
-### Health & Wellness
-- Stress level monitoring
-- Sleep quality assessment (with overnight recording)
-- Cardiovascular health tracking
-- Breathing exercises feedback
-
-### Research & Development
-- HRV research studies
-- ECG signal processing development
-- Biofeedback applications
-- Physiological stress testing
-
-## Troubleshooting
-
-### Device Not Found
-- Ensure sensor is worn correctly (chest strap moistened)
-- Check battery level
-- Remove sensor from other paired devices
-- Restart Bluetooth adapter
-
-### Connection Failed
-- Move closer to computer
-- Unpair device from system Bluetooth settings
-- Restart the application
-- Replace sensor battery if low
-
-### No ECG Data (H10)
-- Ensure sensor is H10 model (not H9)
-- Check that chest strap electrodes are in good contact
-- Moisten the electrodes with water
-- Click "Start ECG" button after connection
-
-## Known Limitations
-
-- ECG streaming only available on Polar H10
-- Browser storage APIs (localStorage) not supported in artifacts
-- Single Bluetooth connection at a time
-- Maximum 1300 ECG samples displayed (~10 seconds)
+- The Bluetooth part is tested against a simulated strap and on the protocol level. Behaviour of real
+  hardware in Bluefy on iOS is not verified yet.
+- Phones stop web pages when the screen locks. The app keeps the screen on while connected; if the
+  browser is sent to the background the recording pauses and reconnects afterwards.
+- The recording lives in memory only. Reloading the page discards it – export first.
+- The mains filter is set to 50 Hz (`MAINS_HZ` in `js/session.js`).
 
 ## Credits
 
-- Built with [Bleak](https://github.com/hbldh/bleak) for Bluetooth Low Energy
-- UI powered by [PyQt5](https://www.riverbankcomputing.com/software/pyqt/)
-- Plotting with [Matplotlib](https://matplotlib.org/)
-
-## License
-
-This project is provided as-is for personal and educational use.
-
-## Disclaimer
-
-This tool is not a medical device and should not be used for medical diagnosis. Always consult healthcare professionals for medical advice.
+Protocol details from the Bluetooth Heart Rate Service specification and the
+[Polar BLE SDK](https://github.com/polarofficial/polar-ble-sdk) documentation.
+Not affiliated with Polar Electro.

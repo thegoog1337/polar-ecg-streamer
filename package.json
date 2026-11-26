@@ -1,0 +1,11 @@
+{
+  "name": "polar-ecg-streamer",
+  "version": "2.0.0",
+  "description": "Heart rate, HRV and ECG from Polar H9/H10 chest straps, in the browser via Web Bluetooth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test"
+  }
+}

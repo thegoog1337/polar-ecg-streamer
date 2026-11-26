@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111110">
+  <title>Polar ECG Streamer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23e66767' d='M12 21s-7.5-4.6-10-9.3C.3 8.300 2 4.500 5.700 4.500c2 0 3.400 1 4.300 2.300L12 9.500l2-2.700c.9-1.300 2.300-2.300 4.300-2.300C22 4.500 23.700 8.300 22 11.700 19.500 16.400 12 21 12 21z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.3 8.300 2 4.500 5.700 4.500c2 0 3.400 1 4.300 2.300L12 9.500l2-2.700c.9-1.300 2.300-2.300 4.300-2.300C22 4.500 23.700 8.300 22 11.700 19.500 16.400 12 21 12 21z"/></svg>
+        <span>Polar ECG Streamer</span>
+      </div>
+      <div class="status" id="status" data-state="disconnected">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="statusText">Not connected</span>
+      </div>
+      <div class="device-meta">
+        <span id="deviceMeta"></span>
+        <span class="battery" id="battery" hidden>
+          <svg viewBox="0 0 26 14" aria-hidden="true"><rect x="0.75" y="0.75" width="21.5" height="12.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="24" y="4" width="2" height="6" rx="1" fill="currentColor"/><rect id="batteryFill" x="3" y="3" width="17" height="8" rx="1.5" fill="currentColor"/></svg>
+          <span id="batteryText"></span>
+        </span>
+      </div>
+      <div class="actions">
+        <a class="btn primary embed-only" href="./" target="_top">Open the app</a>
+        <button class="btn ghost" id="demoBtn" type="button">Demo</button>
+        <button class="btn primary" id="connectBtn" type="button">Connect sensor</button>
+      </div>
+    </header>
+
+    <div class="banner" id="notice" hidden role="status"></div>
+    <div class="banner warn" id="toast" hidden role="alert"></div>
+
+    <main>
+      <section class="tiles" aria-label="Current values">
+        <article class="tile hero">
+          <div class="tile-label">
+            <svg class="heart" id="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.3 8.300 2 4.500 5.700 4.500c2 0 3.400 1 4.300 2.300L12 9.500l2-2.700c.9-1.300 2.300-2.300 4.300-2.300C22 4.500 23.700 8.300 22 11.700 19.500 16.400 12 21 12 21z"/></svg>
+            Heart rate
+          </div>
+          <div class="tile-value"><span id="hrValue">--</span><small>bpm</small></div>
+          <div class="tile-sub" id="hrSub">avg -- · min -- · max --</div>
+        </article>
+
+        <div class="hrv">
+          <div class="hrv-head">
+            <span class="section-label">Heart rate variability</span>
+            <span class="hrv-note" id="hrvNote">Waiting for beats</span>
+            <div class="seg" id="hrvWindowSeg" role="group" aria-label="HRV analysis window">
+              <button type="button" data-value="60">1 min</button>
+              <button type="button" data-value="120">2 min</button>
+              <button type="button" data-value="300">5 min</button>
+              <button type="button" data-value="all">Session</button>
+            </div>
+          </div>
+          <div class="hrv-tiles">
+            <article class="tile">
+              <div class="tile-label">RMSSD</div>
+              <div class="tile-value"><span id="rmssdValue">--</span><small>ms</small></div>
+              <div class="tile-sub">beat-to-beat variation</div>
+            </article>
+            <article class="tile">
+              <div class="tile-label">SDNN</div>
+              <div class="tile-value"><span id="sdnnValue">--</span><small>ms</small></div>
+              <div class="tile-sub">overall variation</div>
+            </article>
+            <article class="tile">
+              <div class="tile-label">pNN50</div>
+              <div class="tile-value"><span id="pnn50Value">--</span><small>%</small></div>
+              <div class="tile-sub">steps larger than 50 ms</div>
+            </article>
+            <article class="tile">
+              <div class="tile-label">Mean RR</div>
+              <div class="tile-value"><span id="meanRrValue">--</span><small>ms</small></div>
+              <div class="tile-sub" id="meanRrSub">average beat interval</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="ecgCard">
+        <div class="card-head">
+          <div class="card-title">
+            <h2>ECG</h2>
+            <span class="card-hint ecg-card-hint" id="ecgHint">130 Hz · one square = 0.2 s × 0.5 mV</span>
+          </div>
+          <div class="controls">
+            <div class="seg" id="ecgWindowSeg" role="group" aria-label="ECG time window">
+              <button type="button" data-value="3">3 s</button>
+              <button type="button" data-value="5">5 s</button>
+              <button type="button" data-value="10">10 s</button>
+            </div>
+            <div class="seg" id="ecgGainSeg" role="group" aria-label="ECG vertical range">
+              <button type="button" data-value="auto">Auto</button>
+              <button type="button" data-value="1">±1 mV</button>
+              <button type="button" data-value="2">±2 mV</button>
+              <button type="button" data-value="4">±4 mV</button>
+            </div>
+            <button class="btn toggle" id="filterBtn" type="button" aria-pressed="true" title="0.5 Hz high-pass and 50 Hz notch on the display. Exports keep the raw signal.">Filter</button>
+            <button class="btn toggle" id="pauseBtn" type="button" aria-pressed="false" title="Freeze the trace and drag to look back. Recording continues.">Pause</button>
+            <button class="btn toggle" id="ecgBtn" type="button" aria-pressed="true" title="Start or stop the ECG stream on the sensor">Stream</button>
+          </div>
+        </div>
+        <div class="chart ecg-chart">
+          <canvas id="ecgCanvas"></canvas>
+          <div class="tip" id="ecgTip" hidden></div>
+          <div class="chart-empty" id="ecgEmpty">Connect a Polar H10 to see the ECG</div>
+          <div class="chart-badge" id="ecgBadge" hidden>Paused · drag to look back</div>
+        </div>
+      </section>
+
+      <div class="split">
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title"><h2>Heart rate</h2><span class="card-hint">bpm</span></div>
+            <div class="controls">
+              <div class="seg" id="trendWindowSeg" role="group" aria-label="Trend time window">
+                <button type="button" data-value="120">2 min</button>
+                <button type="button" data-value="300">5 min</button>
+                <button type="button" data-value="900">15 min</button>
+                <button type="button" data-value="all">All</button>
+              </div>
+            </div>
+          </div>
+          <div class="chart trend-chart">
+            <canvas id="hrCanvas"></canvas>
+            <div class="tip" id="hrTip" hidden></div>
+          </div>
+          <div class="card-head sub">
+            <div class="card-title"><h2>RR intervals</h2><span class="card-hint">ms</span></div>
+            <div class="legend">
+              <span><i class="key-line"></i>normal beat</span>
+              <span><i class="key-diamond"></i>artifact (excluded)</span>
+            </div>
+          </div>
+          <div class="chart trend-chart">
+            <canvas id="rrCanvas"></canvas>
+            <div class="tip" id="rrTip" hidden></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">
+              <h2>Poincaré plot</h2>
+              <span class="card-hint">each beat interval against the next</span>
+            </div>
+          </div>
+          <div class="chart poincare-chart">
+            <canvas id="poincareCanvas"></canvas>
+            <div class="tip" id="poincareTip" hidden></div>
+          </div>
+          <dl class="facts">
+            <div><dt>SD1</dt><dd id="sd1Value">--</dd></div>
+            <div><dt>SD2</dt><dd id="sd2Value">--</dd></div>
+            <div><dt>SD2 / SD1</dt><dd id="sdRatioValue">--</dd></div>
+          </dl>
+        </section>
+      </div>
+    </main>
+
+    <footer class="sessionbar">
+      <div class="session-facts" id="sessionFacts">No data yet</div>
+      <span class="disclaimer">Not a medical device. For training and curiosity, not for diagnosis.</span>
+      <div class="actions">
+        <button class="btn" id="resetBtn" type="button">New session</button>
+        <details class="menu" id="exportMenu">
+          <summary class="btn">Export</summary>
+          <div class="menu-items">
+            <button type="button" data-export="report">Report (print / PDF)</button>
+            <button type="button" data-export="rr">RR intervals (CSV)</button>
+            <button type="button" data-export="hr">Heart rate (CSV)</button>
+            <button type="button" data-export="ecg">ECG (CSV)</button>
+          </div>
+        </details>
+      </div>
+    </footer>
+  </div>
+
+  <section id="report" aria-hidden="true"></section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
