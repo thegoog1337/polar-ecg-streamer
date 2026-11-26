@@ -330,13 +330,28 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .session-facts span + span::before { content: "·"; margin: 0 8px; color: var(--muted); }
 .session-facts .alert { color: var(--warn); }
 .disclaimer { color: var(--muted); font-size: 11px; }
+.disclaimer b { color: var(--text-2); font-weight: 600; }
+
+/* ------------------------------------------------------------- explanations */
+.about { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.about summary { padding: 9px 12px; cursor: pointer; font-weight: 600; color: var(--text-2); }
+.about summary:hover { color: var(--text); }
+.about summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--radius); }
+.about-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 28px; padding: 2px 14px 12px; color: var(--text-2); }
+.about h3 { margin: 6px 0 4px; font-size: 13px; color: var(--text); }
+.about p { margin: 0 0 6px; max-width: 62ch; }
+.about ul { margin: 0 0 6px; padding-left: 18px; }
+.about li { margin-bottom: 3px; }
+.about b { color: var(--text); }
+.log-section { padding: 0 14px 12px; color: var(--text-2); }
+.log { margin: 0; padding: 8px 10px; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text-2); font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
 
 #report { display: none; }
 
 /* Embedded demo (?embed): a showcase without connection and export controls. */
 .embed-only { display: none; text-decoration: none; }
 .embed .embed-only { display: inline-block; }
-.embed #demoBtn, .embed #connectBtn, .embed #ecgBtn, .embed #resetBtn, .embed #exportMenu, .embed #notice { display: none; }
+.embed #demoBtn, .embed #connectBtn, .embed #ecgBtn, .embed #resetBtn, .embed #exportMenu, .embed #notice, .embed .about { display: none; }
 .embed #app { min-height: 0; }
 .embed body { scrollbar-width: thin; }
 .embed .device-meta { display: none; }
@@ -356,6 +371,7 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
   .tile.hero { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; }
   .hrv-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .split { grid-template-columns: 1fr; }
+  .about-grid { grid-template-columns: 1fr; }
   .poincare-chart { height: min(86vw, 360px); flex: none; }
   .device-meta { order: 5; width: 100%; }
   .brand span { display: none; }

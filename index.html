@@ -60,15 +60,15 @@
             </div>
           </div>
           <div class="hrv-tiles">
-            <article class="tile">
+            <article class="tile" title="RMSSD: how much one beat interval differs from the next. This is the value Garmin, Polar, Whoop and Oura show as HRV.">
               <div class="tile-label">RMSSD</div>
               <div class="tile-value"><span id="rmssdValue">--</span><small>ms</small></div>
-              <div class="tile-sub">beat-to-beat variation</div>
+              <div class="tile-sub">HRV on most watches</div>
             </article>
-            <article class="tile">
+            <article class="tile" title="SDNN: the spread of all beat intervals in the window, slow changes of heart rate included. This is the value the Apple Watch shows as HRV.">
               <div class="tile-label">SDNN</div>
               <div class="tile-value"><span id="sdnnValue">--</span><small>ms</small></div>
-              <div class="tile-sub">overall variation</div>
+              <div class="tile-sub">HRV on Apple Watch</div>
             </article>
             <article class="tile">
               <div class="tile-label">pNN50</div>
@@ -167,7 +167,7 @@
 
     <footer class="sessionbar">
       <div class="session-facts" id="sessionFacts">No data yet</div>
-      <span class="disclaimer">Not a medical device. For training and curiosity, not for diagnosis.</span>
+      <span class="disclaimer"><b>Your data stays in this browser</b> – nothing is uploaded or stored on a server. Not a medical device.</span>
       <div class="actions">
         <button class="btn" id="resetBtn" type="button">New session</button>
         <details class="menu" id="exportMenu">
@@ -181,6 +181,36 @@
         </details>
       </div>
     </footer>
+
+    <details class="about">
+      <summary>About the numbers and your data</summary>
+      <div class="about-grid">
+        <section>
+          <h3>Which value is “the HRV”?</h3>
+          <p>There is no single one – different makers show different values under the same name.</p>
+          <ul>
+            <li><b>RMSSD</b> is what Garmin, Polar, Whoop and Oura call HRV. It measures how much one beat interval differs from the next.</li>
+            <li><b>SDNN</b> is what the Apple Watch calls HRV. It measures the spread of all beat intervals in the window, including slow changes of heart rate.</li>
+          </ul>
+          <p>The two are different measures, so a gap of tens of milliseconds between them is normal. SDNN is usually the larger one and grows with the length of the window.</p>
+        </section>
+        <section>
+          <h3>Comparing with a watch</h3>
+          <p>Watches measure during sleep or at rest and average over a long time. A reading taken while sitting at a desk or moving is lower and jumps around more.</p>
+          <p>For a fair comparison, lie still for a few minutes after waking up and use the 2 or 5 minute window. Beats the strap missed or counted twice are marked as artifacts and left out of all values.</p>
+        </section>
+        <section>
+          <h3>Where your data is</h3>
+          <p>Only in this browser. The page talks to the strap directly over Bluetooth. Heart rate, RR intervals and ECG are not sent to any server and not stored anywhere; there is no account and no upload.</p>
+          <p>The recording is kept in memory and is gone when you close or reload the page. Exported files are created on your device. The browser remembers only display settings such as time window and filter.</p>
+        </section>
+      </div>
+      <section class="log-section">
+        <h3>If connecting does not work</h3>
+        <p>By default a Polar strap accepts only one Bluetooth connection. If it is still connected to a phone app or another browser, it does not show up in the list here – disconnect it there first. The strap also switches on only while it is worn.</p>
+        <pre class="log" id="log">Connection log: nothing yet.</pre>
+      </section>
+    </details>
   </div>
 
   <section id="report" aria-hidden="true"></section>

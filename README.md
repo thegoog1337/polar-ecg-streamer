@@ -1,8 +1,9 @@
 # Polar ECG Streamer
 
 Live heart rate, heart rate variability and ECG from a Polar H9 or H10 chest strap, in the browser.
-No installation, no account, no server: the page talks to the strap directly over Web Bluetooth and
-everything stays on your device.
+No installation, no account, no server: the page talks to the strap directly over Web Bluetooth.
+Heart rate, RR intervals and ECG are processed in the browser only – nothing is uploaded or stored
+anywhere else. The page makes no network requests besides loading its own files.
 
 **Open the app: https://thegoog.at/polar/** (or try it without a sensor: [demo](https://thegoog.at/polar/?demo))
 
@@ -47,6 +48,11 @@ desktop browsers.
 
 **Demo** starts a simulated H10 so you can look around without a sensor.
 
+**The strap is not in the list, or connecting fails?** It is almost always still connected somewhere
+else – a phone app, another browser tab. By default a Polar strap accepts one Bluetooth connection at
+a time. Disconnect it there and try again. "About the numbers and your data" at the bottom of the page
+contains a connection log that shows at which step an attempt stopped.
+
 ## Run it locally
 
 Plain static files, no build step and no dependencies.
@@ -64,6 +70,12 @@ Any static web server works. To host it yourself, copy `index.html`, `css/` and 
 
 **RR intervals** come from the strap in units of 1/1024 s. Each interval is placed on the time axis
 backwards from the moment its packet arrived.
+
+**Which value is "the HRV"?** There is no single one. Garmin, Polar, Whoop and Oura show **RMSSD**
+under that name, the Apple Watch shows **SDNN**. They are different measures, so a gap of tens of
+milliseconds between the two is normal; SDNN is usually larger and grows with the window length.
+Watches also measure at night or at rest – for a fair comparison lie still after waking up and use
+the 2 or 5 minute window.
 
 **Artifacts.** Chest straps occasionally miss a beat or count one twice. An interval is excluded if it
 is outside 300–2200 ms or differs by more than 20 % from the median of its up to ten neighbours.
@@ -109,8 +121,8 @@ tests/                    unit tests, including a simulated strap for the connec
 
 ## Limits
 
-- The Bluetooth part is tested against a simulated strap and on the protocol level. Behaviour of real
-  hardware in Bluefy on iOS is not verified yet.
+- The Bluetooth part has automated tests against a simulated strap only. With real hardware it has been
+  used in Bluefy on an iPhone.
 - Phones stop web pages when the screen locks. The app keeps the screen on while connected; if the
   browser is sent to the background the recording pauses and reconnects afterwards.
 - The recording lives in memory only. Reloading the page discards it – export first.

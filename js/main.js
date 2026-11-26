@@ -80,6 +80,7 @@ function attach(src) {
     if (state === LinkState.DISCONNECTED) sensor = null;
     renderLink(state, detail);
     syncWakeLock();
+    watchForSilence(state === LinkState.CONNECTED);
   }));
   src.on('info', mine((info) => {
     sensor = info;
@@ -99,6 +100,7 @@ function attach(src) {
     renderEcgState();
   }));
   src.on('message', mine(showToast));
+  src.on('log', logLine);
   return src;
 }
 
@@ -195,7 +197,33 @@ function showToast(text) {
   toast.textContent = text;
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 9000);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 20000);
+  logLine(`Shown: ${text}`);
+}
+
+/** Connection steps, kept on the page so a problem can be read off (and copied) afterwards. */
+const logLines = [];
+function logLine(text) {
+  const time = new Date().toLocaleTimeString([], { hour12: false });
+  logLines.push(`${time}  ${text}`);
+  if (logLines.length > 200) logLines.shift();
+  const box = $('log');
+  box.textContent = logLines.join('\n');
+  box.scrollTop = box.scrollHeight;
+}
+
+/** Connected but silent usually means the strap is not worn or the electrodes are dry. */
+let silenceTimer = null;
+function watchForSilence(connected) {
+  clearTimeout(silenceTimer);
+  if (!connected) return;
+  const before = session.hrT.length + session.rrMs.length;
+  silenceTimer = setTimeout(() => {
+    const silent = session.hrT.length + session.rrMs.length === before;
+    if (silent && source?.state === LinkState.CONNECTED && session.contact !== false) {
+      showToast('Connected, but the strap sends no heart rate yet. Is it worn, with moistened electrodes?');
+    }
+  }, 10000);
 }
 
 function showUnsupported() {

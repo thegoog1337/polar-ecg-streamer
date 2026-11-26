@@ -8,6 +8,7 @@
 //   ecg(frame, clockSeconds)
 //   ecgStreaming(boolean)
 //   message(text)          non-fatal problems worth showing
+//   log(text)              one line per connection step, for troubleshooting
 
 import * as p from './protocol.js';
 
@@ -19,6 +20,8 @@ export const LinkState = Object.freeze({
 });
 
 const RECONNECT_ATTEMPTS = 10;
+/** By default a Polar strap accepts one Bluetooth connection: a phone app that still holds it blocks everyone else. */
+export const BUSY_HINT = 'If the strap is still connected to another device or app (your phone, for example), disconnect it there first.';
 const PMD_TIMEOUT_MS = 5000;
 const BATTERY_POLL_MS = 5 * 60 * 1000;
 
@@ -46,6 +49,12 @@ function withTimeout(promise, ms, what) {
     timer = setTimeout(() => reject(new Error(`${what} timed out`)), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Error text including the DOMException name, which says more than the message alone. */
+function describe(err) {
+  const name = err?.name && err.name !== 'Error' ? `${err.name}: ` : '';
+  return `${name}${err?.message ?? err}`;
 }
 
 function clockOf(event) {
@@ -99,12 +108,19 @@ export class BleSource extends Emitter {
     if (this.state !== LinkState.DISCONNECTED) return;
     let device;
     try {
+      if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability())) {
+        this.emit('log', 'No usable Bluetooth adapter reported by the browser');
+        this.emit('message', 'This device has no Bluetooth adapter, or Bluetooth is switched off.');
+        return;
+      }
+      this.emit('log', 'Opening the device chooser');
       device = await navigator.bluetooth.requestDevice({
         filters: [{ namePrefix: 'Polar' }, { services: [p.HR_SERVICE] }],
         optionalServices: [p.HR_SERVICE, p.BATTERY_SERVICE, p.DEVICE_INFO_SERVICE, p.PMD_SERVICE],
       });
     } catch (err) {
-      if (err.name !== 'NotFoundError') this.emit('message', `Bluetooth: ${err.message}`); // NotFound = chooser cancelled
+      this.emit('log', `Chooser closed: ${describe(err)}`);
+      if (err.name !== 'NotFoundError') this.emit('message', `Bluetooth: ${describe(err)}`); // NotFound = chooser cancelled
       return;
     }
     if (this.device && this.device !== device) {
@@ -114,15 +130,17 @@ export class BleSource extends Emitter {
     device.addEventListener('gattserverdisconnected', this._onDisconnected);
 
     const gen = ++this.generation;
+    this.emit('log', `Selected "${device.name ?? 'unnamed'}"`);
     this._setState(LinkState.CONNECTING, device.name ?? '');
     try {
       await this._open(gen);
     } catch (err) {
       if (gen !== this.generation) return;
       this.generation++;
+      this.emit('log', `Connecting failed: ${describe(err)}`);
       this._setState(LinkState.DISCONNECTED, '');
       try { device.gatt.disconnect(); } catch { /* already gone */ }
-      this.emit('message', `Could not connect: ${err.message}`);
+      this.emit('message', `Could not connect: ${describe(err)}. ${BUSY_HINT}`);
     }
   }
 
@@ -147,7 +165,8 @@ export class BleSource extends Emitter {
     try {
       await this._switchEcg(enabled);
     } catch (err) {
-      this.emit('message', `ECG: ${err.message}`);
+      this.emit('log', `ECG ${enabled ? 'start' : 'stop'} failed: ${describe(err)}`);
+      this.emit('message', `ECG: ${describe(err)}`);
     }
   }
 
@@ -158,8 +177,11 @@ export class BleSource extends Emitter {
       if (gen !== this.generation) throw new Error('cancelled');
     };
 
+    const log = (text) => this.emit('log', text);
+    log('Connecting to the GATT server');
     const server = await withTimeout(device.gatt.connect(), 20000, 'Connecting');
     alive();
+    log('GATT connected');
 
     const hrService = await server.getPrimaryService(p.HR_SERVICE);
     const hrChar = await hrService.getCharacteristic(p.HR_MEASUREMENT);
@@ -170,6 +192,7 @@ export class BleSource extends Emitter {
     });
     await this._op(() => hrChar.startNotifications());
     alive();
+    log('Heart rate notifications on');
 
     const model = await this._readText(server, p.MODEL_NUMBER);
     const firmware = await this._readText(server, p.FIRMWARE_REVISION);
@@ -185,36 +208,55 @@ export class BleSource extends Emitter {
       try {
         const features = p.parsePmdFeatures(await this._op(() => this.pmdControl.readValue()));
         this.hasEcg = features.has(p.PMD_TYPE_ECG);
-      } catch {
+        log(`PMD features: ${[...features].join(', ') || 'none'}${this.hasEcg ? ' (ECG available)' : ''}`);
+      } catch (err) {
         this.hasEcg = /h10/i.test(`${device.name} ${model}`);
+        log(`PMD feature read failed (${describe(err)}); assuming ECG ${this.hasEcg ? 'available' : 'not available'}`);
       }
-    } catch { /* no PMD service: H9 and other heart rate straps */ }
+    } catch (err) {
+      log(`No PMD service (${describe(err)}): heart rate only`); // H9 and other heart rate straps
+    }
     alive();
 
-    this.emit('info', { name: device.name || model || 'Polar sensor', model, firmware, hasEcg: this.hasEcg });
-    await this._setupBattery(server, gen);
-    alive();
-
+    // The ECG channel is optional: if the sensor or the operating system refuses
+    // it (pairing trouble, for example), heart rate and RR intervals still work.
+    let ecgProblem = null;
     if (this.hasEcg) {
-      this.pmdControl.addEventListener('characteristicvaluechanged', (e) => {
-        const resp = p.parsePmdControlResponse(e.target.value);
-        if (resp && this.pmdWaiter?.opcode === resp.opcode) this.pmdWaiter.resolve(resp);
-      });
-      pmdData.addEventListener('characteristicvaluechanged', (e) => {
-        const frame = p.parseEcgFrame(e.target.value);
-        if (frame?.samples.length) this.emit('ecg', frame, clockOf(e));
-      });
-      await this._op(() => this.pmdControl.startNotifications());
-      await this._op(() => pmdData.startNotifications());
+      try {
+        this.pmdControl.addEventListener('characteristicvaluechanged', (e) => {
+          const resp = p.parsePmdControlResponse(e.target.value);
+          if (resp && this.pmdWaiter?.opcode === resp.opcode) this.pmdWaiter.resolve(resp);
+        });
+        pmdData.addEventListener('characteristicvaluechanged', (e) => {
+          const frame = p.parseEcgFrame(e.target.value);
+          if (frame?.samples.length) this.emit('ecg', frame, clockOf(e));
+        });
+        await this._op(() => this.pmdControl.startNotifications());
+        await this._op(() => pmdData.startNotifications());
+        log('ECG notifications on');
+      } catch (err) {
+        if (!server.connected) throw err; // the link itself is gone: let the caller deal with it
+        this.hasEcg = false;
+        ecgProblem = describe(err);
+        log(`ECG channel could not be opened: ${ecgProblem}`);
+      }
       alive();
     }
 
+    this.emit('info', { name: device.name || model || 'Polar sensor', model, firmware, hasEcg: this.hasEcg });
+    log(`Sensor: ${device.name || '?'}, model ${model || '?'}, firmware ${firmware || '?'}`);
+    await this._setupBattery(server, gen);
+    alive();
+
     this._setState(LinkState.CONNECTED, device.name ?? '');
+    log('Connected');
+    if (ecgProblem) this.emit('message', `Heart rate works, but the ECG channel could not be opened: ${ecgProblem}`);
     if (this.hasEcg && this.ecgWanted) {
       try {
         await this._switchEcg(true);
       } catch (err) {
-        this.emit('message', `ECG: ${err.message}`);
+        log(`ECG start failed: ${describe(err)}`);
+        this.emit('message', `ECG: ${describe(err)}`);
       }
     }
   }
@@ -258,6 +300,7 @@ export class BleSource extends Emitter {
         ? control.writeValueWithResponse(request)
         : control.writeValue(request)));
       const resp = await withTimeout(response, PMD_TIMEOUT_MS, on ? 'ECG start' : 'ECG stop');
+      this.emit('log', `ECG ${on ? 'start' : 'stop'}: sensor answered "${resp.statusText}"`);
       if (resp.status !== p.PMD_STATUS_OK && resp.status !== p.PMD_STATUS_ALREADY_IN_STATE) {
         throw new Error(`sensor answered "${resp.statusText}"`);
       }
@@ -280,16 +323,19 @@ export class BleSource extends Emitter {
     const gen = ++this.generation;
     clearInterval(this.batteryTimer);
     this._setEcgOn(false);
+    this.emit('log', 'Link lost');
     this._setState(LinkState.RECONNECTING, this.device?.name ?? '');
 
     for (let attempt = 1; attempt <= RECONNECT_ATTEMPTS; attempt++) {
       await sleep(Math.min(1000 * attempt, 5000));
       if (gen !== this.generation) return;
       try {
+        this.emit('log', `Reconnect attempt ${attempt} of ${RECONNECT_ATTEMPTS}`);
         await this._open(gen);
         return;
-      } catch {
+      } catch (err) {
         if (gen !== this.generation) return;
+        this.emit('log', `Reconnect failed: ${describe(err)}`);
         try { this.device.gatt.disconnect(); } catch { /* not connected */ }
       }
     }

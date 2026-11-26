@@ -37,6 +37,7 @@ class FakeCharacteristic extends EventTarget {
 
   startNotifications() {
     return this._exclusive(() => {
+      if (this.failNotify) throw Object.assign(new Error('GATT operation not permitted.'), { name: 'NotSupportedError' });
       this.notifying = true;
       return this;
     });
@@ -54,7 +55,7 @@ class FakeCharacteristic extends EventTarget {
 }
 
 class FakeStrap extends EventTarget {
-  constructor({ name = 'Polar H10 12345678', ecg = true, startStatus = 0x00 } = {}) {
+  constructor({ name = 'Polar H10 12345678', ecg = true, startStatus = 0x00, ecgNotifyFails = false } = {}) {
     super();
     this.name = name;
     this.id = 'fake-id';
@@ -62,6 +63,7 @@ class FakeStrap extends EventTarget {
     this.writes = [];
     this.connects = 0;
     this.startStatus = startStatus;
+    this.ecgNotifyFails = ecgNotifyFails;
     this.hasPmd = ecg;
     const device = this;
     this.gatt = {
@@ -98,6 +100,7 @@ class FakeStrap extends EventTarget {
         setTimeout(() => this.control.push([0xf0, bytes[0], bytes[1], status, 0x00]), 2);
       },
     });
+    this.control.failNotify = this.ecgNotifyFails;
     this.services = {
       [p.HR_SERVICE]: { [p.HR_MEASUREMENT]: this.hr },
       [p.BATTERY_SERVICE]: { [p.BATTERY_LEVEL]: new FakeCharacteristic(this, { read: () => [77] }) },
@@ -169,6 +172,26 @@ test('H10: a refused ECG start is reported and heart rate keeps working', async 
   strap.hr.push([0x00, 70]);
   assert.equal(of('hr').length, 1);
   await source.disconnect();
+});
+
+test('H10: if the ECG channel cannot be opened, heart rate still connects', async () => {
+  const { strap, source, of } = setup({ ecgNotifyFails: true });
+  await source.connect();
+  assert.equal(source.state, LinkState.CONNECTED);
+  assert.equal(of('info')[0][1].hasEcg, false);
+  assert.match(of('message')[0][1], /ECG channel could not be opened: NotSupportedError/);
+  assert.deepEqual(strap.writes, []);
+  strap.hr.push([0x00, 66]);
+  assert.equal(of('hr')[0][1].bpm, 66);
+  await source.disconnect();
+});
+
+test('a failed connection names the error and hints at a busy strap', async () => {
+  const { strap, source, of } = setup();
+  strap.gatt.connect = async () => { throw Object.assign(new Error('Connection attempt failed.'), { name: 'NetworkError' }); };
+  await source.connect();
+  assert.equal(source.state, LinkState.DISCONNECTED);
+  assert.match(of('message')[0][1], /NetworkError: Connection attempt failed\..*still connected to another device/);
 });
 
 test('H9: no PMD service means heart rate only, no ECG request', async () => {
