@@ -338,6 +338,12 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .embed .embed-only { display: inline-block; }
 .embed #demoBtn, .embed #connectBtn, .embed #ecgBtn, .embed #resetBtn, .embed #exportMenu, .embed #notice { display: none; }
 .embed #app { min-height: 0; }
+.embed body { scrollbar-width: thin; }
+@media (min-width: 901px) {
+  /* Fit the whole dashboard into the frame of the host page without an inner scrollbar. */
+  .embed .ecg-chart { height: clamp(170px, 22.5vh, 340px); }
+  .embed .trend-chart { height: clamp(90px, 12.5vh, 190px); }
+}
 
 /* ------------------------------------------------------------ small screens */
 @media (max-width: 900px) {
