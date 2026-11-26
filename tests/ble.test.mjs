@@ -251,3 +251,30 @@ test('cancelling the device chooser is silent', async () => {
   assert.equal(source.state, LinkState.DISCONNECTED);
   assert.deepEqual(messages, []);
 });
+
+test('the chooser is requested first, even if the browser claims Bluetooth is unavailable', async () => {
+  // Chrome answered getAvailability() with false on a PC whose adapter worked;
+  // a check in front of requestDevice() locked the user out.
+  const { source, of } = setup();
+  let asked = 0;
+  const request = navigator.bluetooth.requestDevice;
+  navigator.bluetooth.requestDevice = (...args) => { asked++; return request(...args); };
+  navigator.bluetooth.getAvailability = async () => false;
+  await source.connect();
+  assert.equal(asked, 1);
+  assert.equal(source.state, LinkState.CONNECTED);
+  assert.equal(of('message').length, 0);
+  await source.disconnect();
+});
+
+test('a browser without usable Bluetooth gets a message that says so', async () => {
+  const source = new BleSource();
+  const messages = [];
+  source.on('message', (m) => messages.push(m));
+  navigator.bluetooth = {
+    requestDevice: async () => { throw Object.assign(new Error('Bluetooth adapter not available.'), { name: 'NotFoundError' }); },
+    getAvailability: async () => false,
+  };
+  await source.connect();
+  assert.match(messages[0], /NotFoundError: Bluetooth adapter not available\..*switched on/);
+});

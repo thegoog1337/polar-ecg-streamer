@@ -108,11 +108,9 @@ export class BleSource extends Emitter {
     if (this.state !== LinkState.DISCONNECTED) return;
     let device;
     try {
-      if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability())) {
-        this.emit('log', 'No usable Bluetooth adapter reported by the browser');
-        this.emit('message', 'This device has no Bluetooth adapter, or Bluetooth is switched off.');
-        return;
-      }
+      // Ask for the chooser straight away: nothing may be awaited before this
+      // call (it needs the click that led here), and the browser's own answer
+      // is more reliable than any check made beforehand.
       this.emit('log', 'Opening the device chooser');
       device = await navigator.bluetooth.requestDevice({
         filters: [{ namePrefix: 'Polar' }, { services: [p.HR_SERVICE] }],
@@ -120,7 +118,15 @@ export class BleSource extends Emitter {
       });
     } catch (err) {
       this.emit('log', `Chooser closed: ${describe(err)}`);
-      if (err.name !== 'NotFoundError') this.emit('message', `Bluetooth: ${describe(err)}`); // NotFound = chooser cancelled
+      if (err.name === 'NotFoundError' && /cancel/i.test(err.message)) return; // the user closed the chooser
+      let hint = '';
+      try {
+        if ((await navigator.bluetooth.getAvailability?.()) === false) {
+          this.emit('log', 'The browser reports Bluetooth as unavailable');
+          hint = ' The browser reports no usable Bluetooth: check that it is switched on and that this site may use Bluetooth devices (site settings).';
+        }
+      } catch { /* diagnostics only */ }
+      this.emit('message', `Bluetooth: ${describe(err).replace(/\.$/, '')}.${hint}`);
       return;
     }
     if (this.device && this.device !== device) {
@@ -140,7 +146,7 @@ export class BleSource extends Emitter {
       this.emit('log', `Connecting failed: ${describe(err)}`);
       this._setState(LinkState.DISCONNECTED, '');
       try { device.gatt.disconnect(); } catch { /* already gone */ }
-      this.emit('message', `Could not connect: ${describe(err)}. ${BUSY_HINT}`);
+      this.emit('message', `Could not connect: ${describe(err).replace(/\.$/, '')}. ${BUSY_HINT}`);
     }
   }
 
