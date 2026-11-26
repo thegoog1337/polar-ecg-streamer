@@ -123,7 +123,8 @@ export class BleSource extends Emitter {
       try {
         if ((await navigator.bluetooth.getAvailability?.()) === false) {
           this.emit('log', 'The browser reports Bluetooth as unavailable');
-          hint = ' The browser reports no usable Bluetooth: check that it is switched on and that this site may use Bluetooth devices (site settings).';
+          // Chrome only notices an adapter that was present when it started.
+          hint = ' The browser reports no usable Bluetooth: check that it is switched on, and restart the browser if the adapter was plugged in while it was running.';
         }
       } catch { /* diagnostics only */ }
       this.emit('message', `Bluetooth: ${describe(err).replace(/\.$/, '')}.${hint}`);

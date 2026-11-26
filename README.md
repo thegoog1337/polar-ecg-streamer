@@ -50,7 +50,8 @@ desktop browsers.
 
 **The strap is not in the list, or connecting fails?** It is almost always still connected somewhere
 else – a phone app, another browser tab. By default a Polar strap accepts one Bluetooth connection at
-a time. Disconnect it there and try again. "About the numbers and your data" at the bottom of the page
+a time. Disconnect it there and try again. If the browser says there is no Bluetooth although the
+computer has it, restart the browser: Chrome only notices an adapter that was present when it started. "About the numbers and your data" at the bottom of the page
 contains a connection log that shows at which step an attempt stopped.
 
 ## Run it locally
