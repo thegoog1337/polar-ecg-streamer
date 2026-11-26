@@ -29,7 +29,7 @@ export function hrCsv(session) {
   return lines.join('\n') + '\n';
 }
 
-/** Raw and display-filtered ECG in microvolts; empty cells where samples were lost. */
+/** Raw and display-filtered ECG in microvolts; empty cells where samples were lost or the signal was settling. */
 export function ecgCsv(session) {
   const raw = session.ecgRaw.data;
   const filtered = session.ecgFiltered.data;
@@ -38,7 +38,8 @@ export function ecgCsv(session) {
   let chunk = [];
   for (let i = 0; i < raw.length; i++) {
     const time = (t0 + i / session.fs).toFixed(4);
-    chunk.push(raw[i] === raw[i] ? `${time},${raw[i]},${filtered[i].toFixed(1)}` : `${time},,`);
+    const shown = filtered[i] === filtered[i] ? filtered[i].toFixed(1) : ''; // empty while the signal settles
+    chunk.push(raw[i] === raw[i] ? `${time},${raw[i]},${shown}` : `${time},,`);
     if (chunk.length === 20000) {
       parts.push(chunk.join('\n') + '\n');
       chunk = [];

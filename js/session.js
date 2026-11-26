@@ -11,6 +11,14 @@ export const MAINS_HZ = 50;
 /** Longest hole in the ECG stream that is padded to keep the time axis true. */
 const MAX_ECG_GAP_S = 10;
 
+// When the ECG stream starts, the H10's amplifier needs a moment: the first
+// samples sit at the rail (about 20 mV) and decay to the baseline over two to
+// three seconds. That is not heart signal, so the filtered trace leaves it out.
+const SETTLE_WINDOW_S = 0.5;   // judged over this much signal
+const SETTLE_MAX_MEAN_UV = 1000;
+const SETTLE_MAX_RANGE_UV = 4000;
+const SETTLE_TIMEOUT_S = 6;    // give up waiting after this long
+
 /** Append-only typed array with amortised O(1) growth. */
 export class GrowArray {
   constructor(Type, capacity = 1024) {
@@ -88,6 +96,9 @@ export class Session {
     this.ecgLostSamples = 0;
     this.lastEcgTs = 0n;
     this.ecgInterrupted = false;
+    this.ecgSettling = false;
+    this.settleSeen = 0;
+    this.settleWindow = [];
     this.lastBeatT = -1e9;
     this.contact = null;
     this.hrSum = 0;
@@ -199,7 +210,10 @@ export class Session {
     const n = frame.samples.length;
     if (!n) return;
     const t = this._rel(clock);
-    if (this.ecgT0 === null) this.ecgT0 = Math.max(0, t - n / this.fs);
+    if (this.ecgT0 === null) {
+      this.ecgT0 = Math.max(0, t - n / this.fs);
+      this._beginSettling();
+    }
 
     const ts = frame.timestampNs;
     if (this.ecgInterrupted) {
@@ -207,6 +221,7 @@ export class Session {
       // so the ECG stays aligned with the session clock.
       this.ecgInterrupted = false;
       this._padEcg(Math.floor((t - this.ecgT0) * this.fs) - n - this.ecgRaw.length, false);
+      this._beginSettling();
     } else if (ts > 0n && this.lastEcgTs > 0n && ts > this.lastEcgTs) {
       // The sensor timestamps the last sample of every frame. If more time has
       // passed than this frame accounts for, notifications were lost.
@@ -216,7 +231,44 @@ export class Session {
     if (ts > 0n) this.lastEcgTs = ts;
 
     this.ecgRaw.extend(frame.samples);
-    this.ecgFiltered.extend(this.filter.process(frame.samples));
+    this.ecgFiltered.extend(this._filterEcg(frame.samples));
+  }
+
+  _beginSettling() {
+    this.ecgSettling = true;
+    this.settleSeen = 0;
+    this.settleWindow = [];
+  }
+
+  /** Display-filtered samples; NaN while the amplifier is still settling after a stream start. */
+  _filterEcg(samples) {
+    let start = 0;
+    if (this.ecgSettling) {
+      const size = Math.round(SETTLE_WINDOW_S * this.fs);
+      const win = this.settleWindow;
+      for (; start < samples.length && this.ecgSettling; start++) {
+        win.push(samples[start]);
+        if (win.length > size) win.shift();
+        this.settleSeen++;
+        if (win.length < size) continue;
+        let min = Infinity;
+        let max = -Infinity;
+        let sum = 0;
+        for (const v of win) {
+          if (v < min) min = v;
+          if (v > max) max = v;
+          sum += v;
+        }
+        const calm = Math.abs(sum / size) < SETTLE_MAX_MEAN_UV && max - min < SETTLE_MAX_RANGE_UV;
+        if (calm || this.settleSeen >= SETTLE_TIMEOUT_S * this.fs) {
+          this.ecgSettling = false;
+          this.filter.reset();
+        }
+      }
+    }
+    const out = new Float32Array(samples.length).fill(NaN, 0, start);
+    if (start < samples.length) out.set(this.filter.process(samples.subarray(start)), start);
+    return out;
   }
 
   _padEcg(missing, lost) {

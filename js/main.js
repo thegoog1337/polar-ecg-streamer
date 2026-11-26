@@ -184,6 +184,8 @@ function renderEcgState() {
     else if (!prefs.ecgEnabled) text = 'ECG stream is switched off';
     else text = 'Waiting for ECG data ...';
   }
+  // The first seconds after a stream start are amplifier settling, not heart signal.
+  if (hasData && session.ecgSettling && prefs.filtered && session.ecgFiltered.length < session.fs * 8) text = 'ECG signal is settling ...';
   empty.textContent = text;
   empty.hidden = !text;
   $('ecgBtn').setAttribute('aria-pressed', String(prefs.ecgEnabled));

@@ -261,6 +261,38 @@ test('session: restarting the stream keeps the ECG aligned with the clock', () =
   assert.equal(s.ecgRaw.data[4 * 130], 100);
 });
 
+test('session: the amplifier settling after a stream start is kept out of the filtered ECG', () => {
+  // What a real H10 sends at stream start: pinned at the rail, then decaying over ~3 s.
+  const fs = 130;
+  const raw = new Int32Array(8 * fs);
+  for (let i = 0; i < raw.length; i++) {
+    const t = i / fs;
+    const transient = Math.min(20330, 20330 * Math.exp(-(t - 0.25) / 0.75));
+    const beat = 900 * Math.exp(-0.5 * (((t % 1) - 0.5) / 0.012) ** 2);
+    raw[i] = Math.round(transient + beat);
+  }
+  const s = new Session();
+  for (let i = 0; i < raw.length; i += 73) s.addEcg({ timestampNs: 0n, samples: raw.subarray(i, i + 73) }, 1 + i / fs);
+
+  const filtered = s.ecgFiltered.data;
+  const firstShown = filtered.findIndex((v) => !Number.isNaN(v));
+  assert.equal(s.ecgSettling, false);
+  assert.ok(firstShown > 2 * fs && firstShown < 4.5 * fs, `trace starts after ${(firstShown / fs).toFixed(2)} s`);
+  assert.equal(s.ecgRaw.data[0], 20330);                       // the raw recording is untouched
+  const shown = [...filtered.slice(firstShown)];
+  assert.ok(Math.max(...shown.map(Math.abs)) < 1500, 'no trace of the transient in what is drawn');
+  assert.ok(Math.max(...shown.slice(fs)) > 600, 'beats are still there');
+});
+
+test('session: a clean stream is shown after half a second', () => {
+  const s = new Session();
+  s.addEcg(frameOf(73, 0n, 50), 1);
+  s.addEcg(frameOf(73, 0n, 50), 1.56);
+  const firstShown = s.ecgFiltered.data.findIndex((v) => !Number.isNaN(v));
+  assert.equal(firstShown, 65);
+  assert.equal(s.ecgSettling, false);
+});
+
 test('session: reset clears everything', () => {
   const s = new Session();
   s.addHeartRate(hr(70, [850]), 5);

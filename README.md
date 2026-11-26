@@ -89,7 +89,8 @@ enough for RMSSD, SDNN needs longer to mean much.
 
 **ECG** samples are microvolts at 130 Hz. The display runs through a 0.5 Hz high-pass (baseline
 wander) and a 50 Hz notch (mains hum); switch **Filter** off to see the raw signal. Exports always
-contain the raw samples. The strap timestamps every packet, so lost packets are detected and shown as
+contain the raw samples. When the stream starts, the H10's amplifier needs two to three seconds to
+settle (the first samples sit at about 20 mV); the filtered trace begins once that is over. The strap timestamps every packet, so lost packets are detected and shown as
 a gap of the right length instead of silently shortening the recording.
 
 ## What changed from version 1
@@ -121,8 +122,9 @@ tests/                    unit tests, including a simulated strap for the connec
 
 ## Limits
 
-- The Bluetooth part has automated tests against a simulated strap only. With real hardware it has been
-  used in Bluefy on an iPhone.
+- The Bluetooth part has automated tests against a simulated strap. With a real H10 (firmware 5.0.0) the
+  packet formats and the session logic were checked against recorded data, and the app has been used
+  in Bluefy on an iPhone.
 - Phones stop web pages when the screen locks. The app keeps the screen on while connected; if the
   browser is sent to the background the recording pauses and reconnects afterwards.
 - The recording lives in memory only. Reloading the page discards it – export first.
